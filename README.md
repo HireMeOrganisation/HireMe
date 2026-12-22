@@ -359,10 +359,14 @@ HireMe-<version>/
 ├── VERSION
 ├── manifest.json
 ├── LICENSE
-├── backend/           # `dotnet publish -c Release` output
+├── backend/           # `dotnet publish -c Release` output + Playwright Node (linux-x64, linux-arm64)
 ├── frontend/          # Vite production build (`dist/`)
 └── licenses/          # component licensing policies and third-party notices
 ```
+
+The `backend/` directory includes the Playwright Node runtime for both
+`linux-x64` and `linux-arm64`, so the archive can serve either Linux
+architecture when invoked with `dotnet HireMe.dll`.
 
 The source templates for the deployment assets live in
 [`deploy/`](deploy/). `compose.yaml` in the repository uses

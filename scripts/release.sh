@@ -156,6 +156,30 @@ note "Building backend $backend_version from $BACKEND_REF ($backend_commit)"
 dotnet publish "$BACKEND_SRC/HireMe.csproj" -c Release -o "$stage/backend" --nologo
 [ -f "$stage/backend/HireMe.dll" ] || die "backend publish did not produce HireMe.dll"
 
+# dotnet publish copies only the Playwright Node runtime for the build host.
+# The backend is otherwise architecture-neutral and the image supports both
+# linux/amd64 and linux/arm64, so include both Linux Node runtimes in the
+# release archive as well.
+playwright_version="$(
+  node -e '
+    const fs = require("node:fs");
+    const deps = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    const entry = Object.keys(deps.libraries || {}).find((name) => name.startsWith("Microsoft.Playwright/"));
+    process.stdout.write(entry ? entry.split("/")[1] : "");
+  ' "$stage/backend/HireMe.deps.json"
+)"
+[ -n "$playwright_version" ] || die "could not determine Microsoft.Playwright version from HireMe.deps.json"
+nuget_root="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
+playwright_node_root="$nuget_root/microsoft.playwright/$playwright_version/.playwright/node"
+for platform in linux-x64 linux-arm64; do
+  [ -f "$playwright_node_root/$platform/node" ] ||
+    die "Playwright $platform Node runtime not found at $playwright_node_root/$platform/node"
+  mkdir -p "$stage/backend/.playwright/node/$platform"
+  cp -R "$playwright_node_root/$platform/." "$stage/backend/.playwright/node/$platform/"
+  chmod +x "$stage/backend/.playwright/node/$platform/node"
+  note "Including Playwright Node runtime for $platform ($playwright_version)"
+done
+
 note "Building frontend $frontend_version from $FRONTEND_REF ($frontend_commit)"
 (
   cd "$FRONTEND_SRC"
@@ -232,7 +256,7 @@ const lines = [
   "",
   "## Contents",
   "",
-  "- `backend/` — published .NET 10 web API. Run it from that directory with `./HireMe` (Linux) or `dotnet HireMe.dll`.",
+  "- `backend/` — published .NET 10 web API with Playwright Node runtimes for `linux-x64` and `linux-arm64`. Run it with `dotnet HireMe.dll` (or `./HireMe` on a matching Linux architecture).",
   "- `frontend/` — static production build; runtime frontend configuration comes from the backend's `/config.js` (`apiUrl`, `defaultLanguage`) and `/Auth/GetPublicSettings` (`turnstileSiteKey`), not build-time env values.",
   "- `manifest.json` — machine-readable versions and source commits.",
   "- `VERSION` — combined package version.",
